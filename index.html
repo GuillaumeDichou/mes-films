@@ -127,6 +127,8 @@
   .row{ display:flex; gap:10px; align-items:center; }
   .row input{ flex:1; min-width:0; font-size:20px; padding:12px; border-radius:12px; border:2px solid var(--border); min-height:56px; }
   .row .btn{ flex:none; width:auto; padding:0 22px; }
+  .field{ width:100%; font-size:18px; padding:12px; border-radius:12px; border:2px solid var(--border); min-height:54px; margin:4px 0 8px; }
+  #syncBanner{ position:fixed; left:10px; right:10px; bottom:calc(env(safe-area-inset-bottom) + 10px); z-index:40; background:#fff6d8; border:2px solid #e6c65c; border-radius:14px; padding:10px 14px; font-size:18px; text-align:center; box-shadow:0 4px 14px rgba(0,0,0,0.15); }
   .admin-song{ background:#fff; border:2px solid var(--border); border-radius:14px; padding:10px 12px; }
   .as-t{ font-weight:650; word-break:break-word; }
   .as-m{ font-size:16px; color:var(--muted); margin:2px 0 6px; }
@@ -283,8 +285,16 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
   <h2 class="section-title">Prénom affiché à l'accueil</h2>
   <div class="row"><input id="inName" type="text" placeholder="ex. Papi" autocomplete="off" autocorrect="off"><button class="btn small" id="btnSaveName" type="button">OK</button></div>
 
+  <h2 class="section-title">Musiques à distance (Google Drive)</h2>
+  <p class="note">Lien du dossier Google Drive&nbsp;:</p>
+  <input id="inDriveLink" class="field" type="url" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  <p class="note">Clé d'accès Google (clé API)&nbsp;:</p>
+  <input id="inDriveKey" class="field" type="text" placeholder="AIza…" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+  <button class="btn" id="btnDriveSave" type="button">Enregistrer et synchroniser</button>
+  <p class="note" id="driveStatus"></p>
+
   <h2 class="section-title">Musiques</h2>
-  <label class="btn" for="inSongs">＋&nbsp; Ajouter des musiques</label>
+  <label class="btn secondary" for="inSongs">＋&nbsp; Ajouter des musiques</label>
   <input type="file" id="inSongs" accept="audio/*,.mp3,.m4a,.aac,.wav" multiple class="vh">
   <p class="note" id="storageInfo"></p>
   <div id="adminSongs" class="songs"></div>
@@ -295,6 +305,7 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
   <div id="diag" class="diag"></div>
 </section>
 
+<div id="syncBanner" hidden></div>
 <div id="modal" class="overlay"></div>
 <div id="busy" class="overlay"><div class="modal-card"><div class="spinner"></div><p id="busyText"></p></div></div>
 
@@ -306,7 +317,7 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
    RÉGLAGES DU DÉVELOPPEUR (à adapter)
    ===================================================================== */
 const CONFIG = {
-  version: '0.1',
+  version: '0.2',
   codeGuillaume: '2512',     // code du mode Guillaume : toucher 5 fois le titre « Réglages »
   defaultName: '',           // prénom par défaut (modifiable dans le mode Guillaume)
   defaultPhotoSeconds: 5,    // durée d'une photo par défaut
@@ -855,6 +866,115 @@ async function renderFilm(timeline, canvas, audioBuffer, onProgress, control){
   });
 }
 
+
+/* =====================================================================
+   MUSIQUES À DISTANCE : synchronisation avec un dossier Google Drive
+   ===================================================================== */
+function isQuota(e){ return !!e && (e.name === 'QuotaExceededError' || /quota/i.test(String(e.message || e))); }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const Drive = {
+  running: false,
+  cfg(){ return { folder: store.get('driveFolder', ''), key: store.get('driveKey', '') }; },
+  parseFolder(s){
+    s = (s || '').trim();
+    const m = s.match(/folders\/([A-Za-z0-9_-]{10,})/) || s.match(/[?&]id=([A-Za-z0-9_-]{10,})/);
+    if(m) return m[1];
+    return /^[A-Za-z0-9_-]{10,}$/.test(s) ? s : '';
+  },
+  async list(c){
+    const out = [];
+    let token = '';
+    do{
+      const url = 'https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent("'" + c.folder + "' in parents and trashed=false") +
+        '&fields=' + encodeURIComponent('nextPageToken,files(id,name,mimeType,size,md5Checksum)') +
+        '&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&key=' + encodeURIComponent(c.key) +
+        (token ? '&pageToken=' + encodeURIComponent(token) : '');
+      const r = await fetch(url);
+      if(!r.ok){
+        let msg = 'erreur ' + r.status;
+        try{ const j = await r.json(); if(j.error && j.error.message) msg += ' — ' + j.error.message; }catch(_){}
+        throw new Error(msg);
+      }
+      const j = await r.json();
+      (j.files || []).forEach(f => out.push(f));
+      token = j.nextPageToken || '';
+    }while(token);
+    return out.filter(f => /^audio\//.test(f.mimeType || '') || /\.(mp3|m4a|aac|wav)$/i.test(f.name || ''));
+  },
+  banner(text){
+    const b = $('#syncBanner');
+    if(!text || current === 'rec'){ b.hidden = true; return; }
+    b.textContent = text; b.hidden = false;
+  },
+  async sync(){
+    const c = this.cfg();
+    if(!c.folder || !c.key || this.running) return;
+    if(navigator.onLine === false){ store.set('driveLast', { at: Date.now(), ok: false, error: 'pas de connexion Internet' }); return; }
+    this.running = true;
+    const res = { at: Date.now(), ok: true, added: 0, removed: 0, renamed: 0, failed: [], full: false, total: 0 };
+    try{
+      const remote = await this.list(c);
+      res.total = remote.length;
+      const local = await DB.listSongs();
+      const byDrive = new Map(local.filter(x => x.driveId).map(x => [x.driveId, x]));
+      const ids = new Set(remote.map(f => f.id));
+      for(const x of local){ if(x.driveId && !ids.has(x.driveId)){ await DB.deleteSong(x.id); res.removed++; } }
+      for(const f of remote){
+        const x = byDrive.get(f.id), t = cleanTitle(f.name);
+        if(x && x.title !== t){ x.title = t; await DB.updateSong(x); res.renamed++; }
+      }
+      const todo = remote.filter(f => { const x = byDrive.get(f.id); return !x || (f.md5Checksum && x.md5 && x.md5 !== f.md5Checksum); });
+      for(let i = 0; i < todo.length; i++){
+        const f = todo[i];
+        this.banner('🎵 Nouvelles musiques en cours d\u2019ajout\u2026 ' + (i + 1) + ' sur ' + todo.length);
+        while(current === 'rec') await sleep(2000);
+        try{
+          const r = await fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media&supportsAllDrives=true&key=' + encodeURIComponent(c.key));
+          if(!r.ok) throw new Error('erreur ' + r.status);
+          const buf = await r.arrayBuffer();
+          let duration = 0;
+          try{ duration = (await decodeAudio(getAC(), buf)).duration; }catch(e){ res.failed.push(f.name); continue; }
+          const old = byDrive.get(f.id);
+          await DB.addSong({ id: old ? old.id : uid(), driveId: f.id, md5: f.md5Checksum || '', title: cleanTitle(f.name),
+            type: f.mimeType || guessType(f.name), size: buf.byteLength, duration, addedAt: Date.now() }, buf);
+          res.added++;
+        }catch(e){
+          console.warn(e);
+          if(isQuota(e)){ res.full = true; break; }
+          res.failed.push(f.name);
+        }
+      }
+    }catch(e){
+      console.warn(e);
+      res.ok = false; res.error = e.message || String(e);
+    }finally{
+      this.running = false;
+      store.set('driveLast', res);
+      this.banner(false);
+      if(current === 'music') renderSongs();
+      if(current === 'admin') renderAdmin();
+    }
+    return res;
+  },
+  statusText(){
+    const c = this.cfg();
+    if(!c.folder || !c.key) return 'Pas encore configuré.';
+    if(this.running) return 'Synchronisation en cours…';
+    const l = store.get('driveLast', null);
+    if(!l) return 'Configuré. Pas encore synchronisé.';
+    const d = new Date(l.at);
+    const when = d.toLocaleDateString('fr-BE') + ' à ' + d.toLocaleTimeString('fr-BE', { hour: '2-digit', minute: '2-digit' });
+    if(!l.ok) return '⚠️ Dernier essai le ' + when + '\u00a0: ' + l.error;
+    let t = '✅ Synchronisé le ' + when + '\u00a0: ' + l.total + ' musique(s) dans le dossier.';
+    if(l.added) t += '\n+ ' + l.added + ' ajoutée(s)';
+    if(l.removed) t += '\n− ' + l.removed + ' retirée(s)';
+    if(l.renamed) t += '\n' + l.renamed + ' renommée(s)';
+    if(l.failed && l.failed.length) t += '\n⚠️ Illisibles\u00a0: ' + l.failed.join(', ');
+    if(l.full) t += '\n⚠️ Plus de place sur l\u2019iPhone\u00a0: retire des musiques du dossier.';
+    return t;
+  }
+};
+
 /* =====================================================================
    ÉTAT DE L'APPLI
    ===================================================================== */
@@ -904,6 +1024,7 @@ const onShow = {};
 function show(name){
   Object.keys(screens).forEach(k => screens[k].classList.toggle('active', k === name));
   current = name;
+  if(name === 'rec') $('#syncBanner').hidden = true;
   window.scrollTo(0, 0);
   if(onShow[name]) onShow[name]();
 }
@@ -1095,6 +1216,7 @@ async function renderSongs(){
   const list = $('#songList');
   list.innerHTML = '';
   $('#songsEmpty').hidden = state.songs.length > 0;
+  $('#songsEmpty').innerHTML = Drive.running ? 'Les musiques arrivent…<br>Patientez un instant.' : 'Il n\'y a pas encore de musique.<br>Guillaume va en ajouter.';
   state.songs.forEach(s => {
     const row = document.createElement('div'); row.className = 'song'; row.dataset.id = s.id;
     const pick = document.createElement('button'); pick.type = 'button'; pick.className = 'song-pick';
@@ -1291,6 +1413,10 @@ function guessType(name){
 async function renderAdmin(){
   $('#notInstalledWarn').hidden = !(isIOS && !isStandalone);
   $('#inName').value = store.get('name', CONFIG.defaultName);
+  const dc = Drive.cfg();
+  if(document.activeElement !== $('#inDriveLink')) $('#inDriveLink').value = dc.folder ? 'https://drive.google.com/drive/folders/' + dc.folder : '';
+  if(document.activeElement !== $('#inDriveKey')) $('#inDriveKey').value = dc.key;
+  $('#driveStatus').textContent = Drive.statusText();
   let songs = [];
   try{ songs = await DB.listSongs(); }catch(e){}
   songs.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
@@ -1303,7 +1429,8 @@ async function renderAdmin(){
       '<button class="btn small secondary" type="button" data-a="ren">Renommer</button>' +
       '<button class="btn small red-outline" type="button" data-a="del">Supprimer</button></div>';
     row.querySelector('.as-t').textContent = s.title;
-    row.querySelector('.as-m').textContent = (s.duration ? fmtClock(s.duration) + ' — ' : '') + mb(s.size || 0);
+    row.querySelector('.as-m').textContent = (s.driveId ? '☁️ Google Drive — ' : '📱 Ajoutée sur ce téléphone — ') + (s.duration ? fmtClock(s.duration) + ' — ' : '') + mb(s.size || 0);
+    if(s.driveId){ row.querySelector('.as-b').outerHTML = '<div class="small">Pour la renommer ou la retirer, fais-le dans le dossier Google Drive.</div>'; list.appendChild(row); return; }
     row.querySelector('[data-a="ren"]').addEventListener('click', async () => {
       const t = window.prompt('Nom affiché pour cette musique :', s.title);
       if(t && t.trim()){ s.title = t.trim(); await DB.updateSong(s); renderAdmin(); }
@@ -1326,6 +1453,22 @@ async function renderAdmin(){
   renderDiag();
 }
 onShow.admin = renderAdmin;
+$('#btnDriveSave').addEventListener('click', async () => {
+  const folder = Drive.parseFolder($('#inDriveLink').value);
+  const key = $('#inDriveKey').value.trim();
+  if(!folder){ await modal({ title: 'Lien incorrect', text: 'Colle le lien du dossier Google Drive (il contient « /folders/ »).' }); return; }
+  if(!key){ await modal({ title: 'Clé manquante', text: 'Colle la clé API Google.' }); return; }
+  store.set('driveFolder', folder); store.set('driveKey', key);
+  $('#inDriveLink').blur(); $('#inDriveKey').blur();
+  try{ if(navigator.storage && navigator.storage.persist) await navigator.storage.persist(); }catch(_){}
+  busy('Synchronisation avec Google Drive…');
+  const p = Drive.sync();
+  await p;
+  busy(false);
+  await renderAdmin();
+  const l = store.get('driveLast', {});
+  await modal({ title: l.ok ? 'Synchronisation réussie' : 'Problème', text: Drive.statusText() });
+});
 $('#btnSaveName').addEventListener('click', () => { store.set('name', $('#inName').value.trim()); $('#inName').blur(); modal({ title: 'C\'est noté', text: 'Le prénom est enregistré.' }); });
 
 $('#inSongs').addEventListener('change', async e => {
@@ -1348,7 +1491,7 @@ $('#inSongs').addEventListener('change', async e => {
       ok++;
     }catch(err){
       console.warn(err);
-      if(err && (err.name === 'QuotaExceededError' || /quota/i.test(String(err.message || err)))){ full = true; break; }
+      if(isQuota(err)){ full = true; break; }
       bad.push(f.name);
     }
   }
@@ -1439,9 +1582,16 @@ if('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 show('home');
+setTimeout(() => Drive.sync(), 1500);
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden) return;
+  const l = store.get('driveLast', null);
+  if(!l || Date.now() - l.at > 5 * 60 * 1000) Drive.sync();
+});
+window.addEventListener('online', () => Drive.sync());
 
 /* Pour les tests automatiques */
-window.__mesfilms = { state, CONFIG, DB, show };
+window.__mesfilms = { state, CONFIG, DB, show, Drive };
 })();
 </script>
 </body>

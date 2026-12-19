@@ -1,4 +1,4 @@
-# Mes Films (version 0.1)
+# Mes Films (version 0.2)
 
 Appli web pour iPhone qui transforme des photos (et des vidéos) en petit film avec une musique, puis l'enregistre dans l'application Photos.
 Tout se passe sur le téléphone. Aucune photo ni musique n'est envoyée sur Internet.
@@ -35,6 +35,20 @@ Pendant le test, regarde aussi si l'écran reste allumé jusqu'au bout. Fais-le 
 3. Les musiques doivent être des fichiers **MP3 ou M4A**. Les morceaux d'Apple Music ou de Spotify ne fonctionnent pas.
    Pour copier les fichiers sur son iPhone, tu peux utiliser AirDrop, iCloud Drive, ou te les envoyer par mail puis toucher **Enregistrer dans Fichiers**.
 4. Sur iOS 16, l'appli dispose d'environ 1 Go en tout. Le mode Guillaume affiche la place déjà utilisée.
+
+## 3 bis. Gérer les musiques à distance (Google Drive)
+
+**Une seule fois, sur ton PC :**
+1. Dans Google Drive, crée un dossier « Musiques Papi » et glisses-y les MP3 ou M4A.
+2. Clic droit sur le dossier → Partager. Sous « Accès général », choisis « Tous les utilisateurs disposant du lien », rôle Lecteur. Copie le lien. Ne le donne à personne.
+3. Va sur console.cloud.google.com et crée un projet (« Mes Films »).
+4. Menu → API et services → Bibliothèque → cherche « Google Drive API » → Activer.
+5. API et services → Identifiants → Créer des identifiants → Clé API. Copie la clé (elle commence par AIza).
+6. Clique sur la clé pour la restreindre : sous « Restrictions relatives aux applications », choisis « Sites Web » et ajoute `https://TON-PSEUDO.github.io/*`. Sous « Restrictions relatives aux API », choisis « Restreindre la clé » et coche Google Drive API. Enregistre.
+
+**Une seule fois, sur l'iPhone de Papi :** dans l'appli installée, ouvre le mode Guillaume, colle le lien du dossier et la clé, puis touche « Enregistrer et synchroniser ».
+
+**Ensuite, depuis ton PC :** ajouter une musique = la mettre dans le dossier ; la renommer = renommer le fichier ; la retirer = supprimer le fichier. L'appli se met à jour toute seule à la prochaine ouverture avec Internet.
 
 ## 4. Personnaliser
 
