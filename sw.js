@@ -1,8 +1,8 @@
 /* Mes Films — fonctionnement hors connexion.
    La page est d'abord demandée au serveur (pour recevoir les mises à jour),
    puis prise dans le cache si l'iPhone n'a pas Internet. */
-const CACHE = 'mesfilms-v0.2.1';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
+const CACHE = 'mesfilms-v0.2.2';
+const ASSETS = ['./', './index.html', './encodeur.js', './manifest.webmanifest', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

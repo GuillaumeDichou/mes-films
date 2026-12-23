@@ -1,4 +1,4 @@
-# Mes Films (version 0.2)
+# Mes Films (version 0.2.2)
 
 Appli web pour iPhone qui transforme des photos (et des vidéos) en petit film avec une musique, puis l'enregistre dans l'application Photos.
 Tout se passe sur le téléphone. Aucune photo ni musique n'est envoyée sur Internet.
@@ -6,7 +6,7 @@ Tout se passe sur le téléphone. Aucune photo ni musique n'est envoyée sur Int
 ## 1. Mettre l'appli en ligne (GitHub Pages, gratuit)
 
 1. Crée un dépôt **public** sur GitHub (par exemple `mes-films`).
-2. Dépose-y tout le contenu de ce dossier : `index.html`, `sw.js`, `manifest.webmanifest` et le dossier `icons/`.
+2. Dépose-y tout le contenu de ce dossier : `index.html`, `encodeur.js`, `sw.js`, `manifest.webmanifest` et le dossier `icons/`.
 3. Va dans **Settings → Pages → Build and deployment**, choisis **Deploy from a branch**, puis `main` et `/ (root)`.
 4. Au bout d'une minute, l'appli est en ligne à l'adresse `https://TON-PSEUDO.github.io/mes-films/`.
 
@@ -19,9 +19,9 @@ Le code ne contient aucune musique, donc il peut être public sans problème.
 1. Ouvre l'adresse dans **Safari**, touche **Partager**, puis **Sur l'écran d'accueil**.
 2. Ouvre l'appli **depuis son icône**, pas depuis Safari.
 3. Va dans **Réglages** et touche **5 fois** le titre « Réglages ». Entre le code **2512** : le **mode Guillaume** s'ouvre.
-4. Touche **Lancer le film test**. Le film dure 12 secondes et tu le vois se fabriquer.
+4. Touche **Lancer le film test**. Le film dure 40 secondes et tu le vois se fabriquer.
 5. Touche **Enregistrer dans mes photos**, puis **Enregistrer la vidéo**.
-6. Vérifie dans l'app **Photos** que le film a bien l'image et le son.
+6. Vérifie dans l'app **Photos** que le film montre bien les images de 1 à 10, avec le son jusqu'au bout.
 7. Fais une capture d'écran du tableau en bas du mode Guillaume (version d'iOS, formats…).
 
 Pendant le test, regarde aussi si l'écran reste allumé jusqu'au bout. Fais-le une fois avec le bouton silencieux activé, pour vérifier que la musique s'entend quand même.
@@ -64,5 +64,5 @@ Le nom affiché sous l'icône se trouve à trois endroits : la balise `<title>`,
 
 ## 5. Mettre à jour
 
-Remplace `index.html` sur GitHub. L'appli prend la nouvelle version la prochaine fois qu'elle s'ouvre avec Internet, sans rien réinstaller. Les musiques sont conservées.
+Remplace sur GitHub les fichiers modifiés. L'appli prend la nouvelle version la prochaine fois qu'elle s'ouvre avec Internet, sans rien réinstaller. Les musiques sont conservées.
 Augmente `CONFIG.version` à chaque fois : le numéro s'affiche en bas des Réglages, ce qui permet de vérifier la mise à jour.

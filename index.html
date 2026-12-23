@@ -229,7 +229,7 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
       <p id="recapDur"></p>
     </div>
   </div>
-  <p class="note">Le film se fabrique pendant que vous le regardez&nbsp;: cela prend le même temps que le film.</p>
+  <p class="note">Le film met un petit moment à se fabriquer. Vous pourrez le regarder juste après.</p>
   <p class="note"><b>Ne quittez pas l'application pendant ce temps.</b></p>
   <p class="note" id="longWarn" hidden></p>
   <button class="btn green big" id="btnCreate" type="button">🎬&nbsp; Créer mon film</button>
@@ -241,8 +241,8 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
   <p class="note center"><b>Ne quittez pas l'application.</b></p>
   <div class="stage"><canvas id="stage" width="720" height="1280"></canvas></div>
   <div class="progress"><div id="progBar"></div></div>
-  <p class="center" id="progText">0:00 / 0:00</p>
-  <p class="center small">Pas de son&nbsp;? Vérifiez le petit bouton sur le côté gauche de l'iPhone, et le volume.</p>
+  <p class="center" id="progText">0 %</p>
+  <p class="center small">C'est normal qu'il n'y ait pas de musique ici. Vous l'entendrez dans le film terminé.</p>
   <button class="btn secondary small" id="btnStop" type="button">Arrêter</button>
 </section>
 
@@ -317,7 +317,7 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
    RÉGLAGES DU DÉVELOPPEUR (à adapter)
    ===================================================================== */
 const CONFIG = {
-  version: '0.2.1',
+  version: '0.2.2',
   codeGuillaume: '2512',     // code du mode Guillaume : toucher 5 fois le titre « Réglages »
   defaultName: '',           // prénom par défaut (modifiable dans le mode Guillaume)
   defaultPhotoSeconds: 5,    // durée d'une photo par défaut
@@ -326,7 +326,7 @@ const CONFIG = {
   fps: 30,
   fade: 1.0,                 // fondu entre deux photos (s)
   musicFadeOut: 2.5,         // la musique baisse doucement pendant les dernières secondes
-  videoBitrate: 2000000,     // ~15 Mo par minute de film
+  videoBitrate: 2500000,     // ~20 Mo par minute de film
   testPhotoSeconds: 4
 };
 const NOSLEEP_B64 = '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';
@@ -619,7 +619,7 @@ function loadVideoMeta(file){
     v.onloadedmetadata = () => {
       if(done) return; done = true; clearTimeout(to);
       if(!isFinite(v.duration) || v.duration <= 0){ releaseVideo(v, url); return rej(new Error('durée inconnue')); }
-      res({ v, url, duration: v.duration });
+      res({ v, url, file, duration: v.duration });
     };
     v.onerror = () => { if(done) return; done = true; clearTimeout(to); releaseVideo(v, url); rej(new Error('vidéo illisible')); };
     v.src = url;
@@ -663,7 +663,7 @@ async function makeVideoItem(meta){
   const bgBlob = await canvasToBlob(bg, 'image/jpeg', 0.85);
   freeCanvas(bg);
   await seekTo(v, 0);
-  return { id: uid(), type: 'video', video: v, url: meta.url, duration: meta.duration, posterBlob, bgBlob, thumbUrl: URL.createObjectURL(thumbBlob) };
+  return { id: uid(), type: 'video', file: meta.file, video: v, url: meta.url, duration: meta.duration, posterBlob, bgBlob, thumbUrl: URL.createObjectURL(thumbBlob) };
 }
 function releaseItem(it){
   try{ URL.revokeObjectURL(it.thumbUrl); }catch(e){}
@@ -988,6 +988,180 @@ const Drive = {
 };
 
 /* =====================================================================
+   FABRICATION DU FILM IMAGE PAR IMAGE (méthode principale)
+   Chaque image est dessinée puis envoyée à l'encodeur vidéo de l'iPhone, sans
+   enregistrement en direct. Demande iOS 16.4 ou plus récent.
+   La bibliothèque encodeur.js contient Mediabunny (licence MPL 2.0, mediabunny.dev).
+   ===================================================================== */
+let _lib = null;
+function loadLib(){
+  if(!_lib) _lib = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'encodeur.js';
+    s.onload = () => window.FilmLib ? res(window.FilmLib) : rej(new Error('encodeur.js illisible'));
+    s.onerror = () => { s.remove(); rej(new Error('fichier encodeur.js introuvable')); };
+    document.head.appendChild(s);
+  }).catch(e => { _lib = null; throw e; });
+  return _lib;
+}
+const VIDEO_OPTS = { width: W, height: H, bitrate: CONFIG.videoBitrate };
+let _aacReady = false;
+async function prepareEncoders(){
+  const L = await loadLib();
+  if(typeof VideoEncoder === 'undefined' || !(await L.canEncodeVideo('avc', VIDEO_OPTS))) return { ok: false, L };
+  let audio = 'iPhone';
+  if(_aacReady) audio = 'intégré';
+  else if(!(await L.canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 44100, bitrate: 128000 }))){ L.registerAacEncoder(); _aacReady = true; audio = 'intégré'; }
+  return { ok: true, L, audio };
+}
+
+async function renderFilmOffline(L, timeline, canvas, audioBuffer, onProgress, control){
+  const entries = timeline.entries, N = entries.length, total = timeline.total;
+  const fps = CONFIG.fps, frameCount = Math.max(1, Math.round(total * fps));
+  const g = canvas.getContext('2d');
+  const slots = new Map();
+  let aborted = null, wasHidden = false, lastStep = Date.now(), encoded = 0, rejectAbort;
+  const abortP = new Promise((_, rej) => { rejectAbort = rej; });
+  abortP.catch(() => {});
+  const fail = (code, msg) => { if(!aborted){ aborted = Object.assign(new Error(msg || code), { code }); rejectAbort(aborted); } };
+  const guard = p => { p.catch(() => {}); return Promise.race([p, abortP]); };
+  const onVis = () => { if(document.hidden) wasHidden = true; else lastStep = Date.now(); };
+  document.addEventListener('visibilitychange', onVis);
+  const watchdog = setInterval(() => {
+    if(!document.hidden && Date.now() - lastStep > 30000) fail(wasHidden ? 'interrupted' : 'stalled', 'la fabrication ne répond plus');
+  }, 2000);
+  if(control) control.abort = () => fail('cancelled');
+
+  const output = new L.Output({ format: new L.Mp4OutputFormat(), target: new L.BufferTarget() });
+  const vsrc = new L.CanvasSource(canvas, { codec: 'avc', bitrate: CONFIG.videoBitrate, onEncodedPacket: () => { encoded++; } });
+  output.addVideoTrack(vsrc, { frameRate: fps });
+  const asrc = new L.AudioSampleSource({ codec: 'aac', bitrate: 128000 });
+  output.addAudioTrack(asrc);
+
+  async function openSlot(i){
+    const it = entries[i].item, s = { img: null, bg: null, urls: [], frames: null, input: null, sample: null };
+    slots.set(i, s);
+    const load = async b => { const r = await loadImage(b); s.urls.push(r.url); if(r.img.decode) await r.img.decode().catch(() => {}); return r.img; };
+    s.img = await load(it.type === 'photo' ? it.frameBlob : it.posterBlob);
+    if(it.type === 'video'){
+      s.bg = await load(it.bgBlob);
+      try{
+        s.input = new L.Input({ source: new L.BlobSource(it.file), formats: [L.MP4, L.QTFF] });
+        const track = await s.input.getPrimaryVideoTrack();
+        if(track && await track.canDecode()){
+          const first = await track.getFirstTimestamp();
+          const from = Math.ceil(entries[i].start * fps - 1e-6), to = Math.min(frameCount, Math.ceil((entries[i].start + entries[i].dur) * fps - 1e-6));
+          const times = [];
+          for(let k = from; k < to; k++) times.push(first + Math.max(0, k / fps - entries[i].start));
+          s.frames = new L.VideoSampleSink(track).samplesAtTimestamps(times);
+        }
+      }catch(e){ console.warn('décodage direct impossible, lecture par sauts', e); s.frames = null; }
+    }
+  }
+  function closeSlot(i){
+    const s = slots.get(i); if(!s) return;
+    slots.delete(i);
+    if(s.sample) s.sample.close();
+    if(s.frames) s.frames.return().catch(() => {});
+    if(s.input && s.input.dispose) try{ s.input.dispose(); }catch(_){}
+    s.urls.forEach(u => URL.revokeObjectURL(u));
+    [s.img, s.bg].forEach(im => im && im.removeAttribute('src'));
+  }
+  async function advanceVideo(i, k, tl){
+    const s = slots.get(i), it = entries[i].item;
+    if(s.frames){
+      const r = await s.frames.next();
+      if(!r.done && r.value){ if(s.sample) s.sample.close(); s.sample = r.value; }
+    }else if(k % 2 === 0) await seekTo(it.video, Math.min(tl, Math.max(0, it.duration - 0.05)));
+  }
+  function draw(i, alpha, live){
+    const s = slots.get(i), it = entries[i].item;
+    g.globalAlpha = Math.max(0, Math.min(1, alpha));
+    if(it.type === 'video' && live && (s.sample || !s.frames)){
+      g.drawImage(s.bg, 0, 0, W, H);
+      const w = s.sample ? s.sample.displayWidth : it.video.videoWidth, h = s.sample ? s.sample.displayHeight : it.video.videoHeight;
+      const r = fitRect(w, h, W, H, 'contain');
+      if(s.sample) s.sample.draw(g, r.x, r.y, r.w, r.h); else g.drawImage(it.video, r.x, r.y, r.w, r.h);
+    }else g.drawImage(s.img, 0, 0, W, H);
+    g.globalAlpha = 1;
+  }
+  function shade(a){ if(a > 0){ g.fillStyle = 'rgba(0,0,0,' + Math.min(1, a).toFixed(3) + ')'; g.fillRect(0, 0, W, H); } }
+
+  /* Musique : on la prépare seconde par seconde, en boucle, avec les fondus */
+  const sr = audioBuffer.sampleRate, len = audioBuffer.length, nCh = audioBuffer.numberOfChannels;
+  const chans = [audioBuffer.getChannelData(0), audioBuffer.getChannelData(nCh > 1 ? 1 : 0)];
+  const audioTotal = Math.round(total * sr);
+  let aPos = 0;
+  async function addAudioUntil(sec){
+    while(aPos < audioTotal && aPos < sec * sr){
+      const n = Math.min(sr, audioTotal - aPos), data = new Float32Array(n * 2);
+      for(let j = 0; j < n; j++){
+        const p = aPos + j, t = p / sr;
+        const v = Math.min(1, t / 0.4, (total - t) / CONFIG.musicFadeOut), q = p % len;
+        data[j] = chans[0][q] * v; data[n + j] = chans[1][q] * v;
+      }
+      const sample = new L.AudioSample({ data, format: 'f32-planar', numberOfChannels: 2, sampleRate: sr, timestamp: aPos / sr });
+      aPos += n;
+      try{ await guard(asrc.add(sample)); } finally { sample.close(); }
+    }
+  }
+
+  try{
+    await guard(output.start());
+    let cur = 0, drawn = '', lastPaint = 0;
+    await guard(openSlot(0));
+    for(let k = 0; k < frameCount; k++){
+      if(aborted) throw aborted;
+      if(document.hidden){ await guard(whenVisible()); lastStep = Date.now(); }
+      const t = k / fps;
+      while(cur < N - 1 && t >= entries[cur + 1].start - 1e-6){ closeSlot(cur); cur++; }
+      if(!slots.has(cur)) await guard(openSlot(cur));
+      const e = entries[cur], nx = entries[cur + 1];
+      const F = nx ? Math.min(CONFIG.fade, e.dur / 2, nx.dur / 2) : 0;
+      const mix = nx && t > nx.start - F ? ease((t - nx.start + F) / F) : 0;
+      if(mix && !slots.has(cur + 1)) await guard(openSlot(cur + 1));
+      if(e.item.type === 'video') await guard(advanceVideo(cur, k, t - e.start));
+      const fi = Math.min(0.8, total / 4), fo = Math.min(1.2, total / 4);
+      const dark = Math.max(t < fi ? 1 - t / fi : 0, t > total - fo ? (t - total + fo) / fo : 0);
+      const key = e.item.type === 'photo' && !mix && !dark ? 'p' + cur : '';
+      if(!key || key !== drawn){
+        g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+        draw(cur, 1, true);
+        if(mix) draw(cur + 1, mix, false);
+        shade(dark);
+        drawn = key;
+      }
+      if(k % fps === 0) await addAudioUntil(t + 1.5);
+      await guard(vsrc.add(t, 1 / fps));
+      lastStep = Date.now();
+      if(lastStep - lastPaint > 120){ onProgress(t, total); await new Promise(r => setTimeout(r, 0)); lastPaint = Date.now(); }
+    }
+    await addAudioUntil(total + 1);
+    await guard(output.finalize());
+    if(encoded < frameCount) throw new Error('images manquantes : ' + encoded + ' sur ' + frameCount);
+    onProgress(total, total);
+    return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), mime: 'video/mp4', ext: 'mp4' };
+  }catch(err){
+    try{ output.cancel().catch(() => {}); }catch(_){}
+    if(!err.code || typeof err.code !== 'string') err = Object.assign(new Error(err.message || String(err)), { code: wasHidden ? 'interrupted' : 'encoder' });
+    throw err;
+  }finally{
+    clearInterval(watchdog);
+    document.removeEventListener('visibilitychange', onVis);
+    Array.from(slots.keys()).forEach(closeSlot);
+    if(control) control.abort = null;
+  }
+}
+
+/* Choix de la méthode. Sur iPhone, l'enregistrement en direct fige l'image : on ne l'utilise jamais. */
+async function makeFilm(timeline, canvas, audioBuffer, onProgress, control){
+  const enc = await prepareEncoders();
+  if(enc.ok) return renderFilmOffline(enc.L, timeline, canvas, audioBuffer, onProgress, control);
+  if(isIOS) throw new Error("cet iPhone doit être mis à jour : iOS 16.4 ou plus récent");
+  return renderFilm(timeline, canvas, audioBuffer, onProgress, control);
+}
+
+/* =====================================================================
    ÉTAT DE L'APPLI
    ===================================================================== */
 const state = {
@@ -1254,6 +1428,7 @@ $('#btnToCreate').addEventListener('click', () => { stopPreview(); show('create'
 
 /* ---------- Étape 3 : créer ---------- */
 onShow.create = () => {
+  loadLib().catch(() => {});
   const dur = filmDuration();
   const s = state.songs.find(x => x.id === state.songId);
   $('#recapThumb').src = state.items[0] ? state.items[0].thumbUrl : '';
@@ -1262,7 +1437,7 @@ onShow.create = () => {
   $('#recapDur').textContent = '⏱ ' + fmtDur(dur);
   const lw = $('#longWarn');
   lw.hidden = dur <= 8 * 60;
-  lw.textContent = 'Ce film est long : sa fabrication prendra ' + fmtDur(dur) + '.';
+  lw.textContent = 'Ce film est long (' + fmtDur(dur) + ') : sa fabrication prendra plus de temps.';
 };
 
 function primeForFilm(){
@@ -1274,7 +1449,7 @@ function primeForFilm(){
 }
 function setProgress(t, total){
   $('#progBar').style.width = (total ? Math.min(100, t / total * 100) : 0) + '%';
-  $('#progText').textContent = fmtClock(t) + ' / ' + fmtClock(total);
+  $('#progText').textContent = Math.floor(total ? Math.min(100, t / total * 100) : 0) + ' %';
 }
 
 $('#btnCreate').addEventListener('click', () => {
@@ -1306,7 +1481,7 @@ async function startFilm(opts){
   }
   busy(false);
   try{
-    const res = await renderFilm(buildTimeline(opts.items, opts.photoSec), $('#stage'), audioBuffer, setProgress, filmControl);
+    const res = await makeFilm(buildTimeline(opts.items, opts.photoSec), $('#stage'), audioBuffer, setProgress, filmControl);
     showResult(res);
   }catch(err){
     const code = err && err.code;
@@ -1537,8 +1712,12 @@ function renderDiag(){
     ['Anti-veille', ('wakeLock' in navigator ? 'oui' : 'non') + (isIOS ? ' + vidéo de secours' : '')],
     ['Stockage', DB.failed ? 'INDISPONIBLE' : 'ok']
   ];
+  const codecRow = ['Encodeur du film', '…'];
+  rows.unshift(["Version de l'appli", CONFIG.version], codecRow);
+  prepareEncoders().then(r => r.ok ? 'oui (son\u00a0: ' + r.audio + ')' : 'NON, iOS trop ancien', e => 'NON, ' + e.message)
+    .then(t => { const b = $('#diagCodec'); if(b) b.textContent = t; });
   const box = $('#diag'); box.innerHTML = '';
-  rows.forEach(r => { const d = document.createElement('div'); const a = document.createElement('span'); a.textContent = r[0]; const b = document.createElement('b'); b.textContent = r[1]; d.appendChild(a); d.appendChild(b); box.appendChild(d); });
+  rows.forEach(r => { const d = document.createElement('div'); const a = document.createElement('span'); a.textContent = r[0]; const b = document.createElement('b'); b.textContent = r[1]; if(r === codecRow) b.id = 'diagCodec'; d.appendChild(a); d.appendChild(b); box.appendChild(d); });
 }
 
 /* Film test : 4 images de formats différents + une petite mélodie qui tourne en boucle */
