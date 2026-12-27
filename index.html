@@ -317,7 +317,7 @@ Son propre son est coupé&nbsp;: on n'entend que la musique.</p>
    RÉGLAGES DU DÉVELOPPEUR (à adapter)
    ===================================================================== */
 const CONFIG = {
-  version: '0.2.2',
+  version: '0.2.3',
   codeGuillaume: '2512',     // code du mode Guillaume : toucher 5 fois le titre « Réglages »
   defaultName: '',           // prénom par défaut (modifiable dans le mode Guillaume)
   defaultPhotoSeconds: 5,    // durée d'une photo par défaut
@@ -988,18 +988,88 @@ const Drive = {
 };
 
 /* =====================================================================
+   FILM EN COURS, RANGÉ SUR LE DISQUE DE L'IPHONE
+   Un vieil iPhone a peu de mémoire : le film est écrit par morceaux dans une base
+   séparée (jamais celle des musiques), puis relu depuis le disque.
+   Il y reste jusqu'à « Terminer » : si l'appli se recharge, il peut être retrouvé.
+   ===================================================================== */
+const TempFilm = {
+  db: null,
+  async open(){
+    if(this.db) return this.db;
+    this.db = await new Promise((res, rej) => {
+      const r = indexedDB.open('mesfilms-temp', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('parts');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return this.db;
+  },
+  async run(mode, fn){
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const t = db.transaction('parts', mode), r = fn(t.objectStore('parts'));
+      t.oncomplete = () => res(r && r.result);
+      t.onerror = t.onabort = () => rej(t.error || new Error('stockage'));
+    });
+  },
+  put(k, v){ return this.run('readwrite', o => o.put(v, k)); },
+  get(k){ return this.run('readonly', o => o.get(k)); },
+  clear(){ return this.run('readwrite', o => o.clear()).catch(() => {}); },
+  async assemble(count){
+    const blobs = [];
+    for(let i = 0; i < count; i++){ const b = await this.get(i); if(!b) throw new Error('morceau manquant'); blobs.push(b); }
+    return new Blob(blobs, { type: 'video/mp4' });
+  }
+};
+function filmSink(onWrite){
+  const parts = [];   // { pos, len } ; le premier morceau reste en mémoire car il est corrigé à la fin
+  let end = 0, first = null;
+  return {
+    async write(c){
+      const data = c.data;
+      if(c.position === end){
+        const k = parts.length;
+        parts.push({ pos: end, len: data.byteLength });
+        end += data.byteLength;
+        if(k === 0) first = data.slice(); else await TempFilm.put(k, new Blob([data]));
+      }else{
+        if(c.position + data.byteLength > end) throw new Error('écriture hors du film');
+        for(let k = 0; k < parts.length; k++){
+          const p = parts[k], a = Math.max(p.pos, c.position), b = Math.min(p.pos + p.len, c.position + data.byteLength);
+          if(a >= b) continue;
+          const bytes = k === 0 ? first : new Uint8Array(await readAsArrayBuffer(await TempFilm.get(k)));
+          bytes.set(data.subarray(a - c.position, b - c.position), a - p.pos);
+          if(k > 0) await TempFilm.put(k, new Blob([bytes]));
+        }
+      }
+      onWrite();
+    },
+    async finish(){
+      await TempFilm.put(0, new Blob([first])); first = null;
+      await TempFilm.put('meta', { count: parts.length, size: end, saved: false, at: Date.now() });
+      const blob = await TempFilm.assemble(parts.length);
+      if(blob.size !== end) throw new Error('film incomplet');
+      return blob;
+    }
+  };
+}
+/* Trace de l'étape en cours : si l'iPhone recharge l'appli, le mode Guillaume dira où */
+function stage(name){ store.set('filmStage', name ? { name, at: Date.now() } : null); }
+
+/* =====================================================================
    FABRICATION DU FILM IMAGE PAR IMAGE (méthode principale)
    Chaque image est dessinée puis envoyée à l'encodeur vidéo de l'iPhone, sans
    enregistrement en direct. Demande iOS 16.4 ou plus récent.
-   La bibliothèque encodeur.js contient Mediabunny (licence MPL 2.0, mediabunny.dev).
+   La bibliothèque encodeur-2.js contient Mediabunny (licence MPL 2.0, mediabunny.dev).
    ===================================================================== */
 let _lib = null;
 function loadLib(){
   if(!_lib) _lib = new Promise((res, rej) => {
     const s = document.createElement('script');
-    s.src = 'encodeur.js';
-    s.onload = () => window.FilmLib ? res(window.FilmLib) : rej(new Error('encodeur.js illisible'));
-    s.onerror = () => { s.remove(); rej(new Error('fichier encodeur.js introuvable')); };
+    s.src = 'encodeur-2.js';
+    s.onload = () => window.FilmLib ? res(window.FilmLib) : rej(new Error('encodeur-2.js illisible'));
+    s.onerror = () => { s.remove(); rej(new Error('fichier encodeur-2.js introuvable')); };
     document.head.appendChild(s);
   }).catch(e => { _lib = null; throw e; });
   return _lib;
@@ -1015,7 +1085,7 @@ async function prepareEncoders(){
   return { ok: true, L, audio };
 }
 
-async function renderFilmOffline(L, timeline, canvas, audioBuffer, onProgress, control){
+async function renderFilmOffline(L, timeline, canvas, music, onProgress, control){
   const entries = timeline.entries, N = entries.length, total = timeline.total;
   const fps = CONFIG.fps, frameCount = Math.max(1, Math.round(total * fps));
   const g = canvas.getContext('2d');
@@ -1032,7 +1102,9 @@ async function renderFilmOffline(L, timeline, canvas, audioBuffer, onProgress, c
   }, 2000);
   if(control) control.abort = () => fail('cancelled');
 
-  const output = new L.Output({ format: new L.Mp4OutputFormat(), target: new L.BufferTarget() });
+  const sink = filmSink(() => { lastStep = Date.now(); });
+  const output = new L.Output({ format: new L.Mp4OutputFormat({ fastStart: false }),
+    target: new L.StreamTarget(new WritableStream({ write: c => sink.write(c) }), { chunked: true, chunkSize: 4 * 1048576 }) });
   const vsrc = new L.CanvasSource(canvas, { codec: 'avc', bitrate: CONFIG.videoBitrate, onEncodedPacket: () => { encoded++; } });
   output.addVideoTrack(vsrc, { frameRate: fps });
   const asrc = new L.AudioSampleSource({ codec: 'aac', bitrate: 128000 });
@@ -1087,27 +1159,35 @@ async function renderFilmOffline(L, timeline, canvas, audioBuffer, onProgress, c
   }
   function shade(a){ if(a > 0){ g.fillStyle = 'rgba(0,0,0,' + Math.min(1, a).toFixed(3) + ')'; g.fillRect(0, 0, W, H); } }
 
-  /* Musique : on la prépare seconde par seconde, en boucle, avec les fondus */
-  const sr = audioBuffer.sampleRate, len = audioBuffer.length, nCh = audioBuffer.numberOfChannels;
-  const chans = [audioBuffer.getChannelData(0), audioBuffer.getChannelData(nCh > 1 ? 1 : 0)];
-  const audioTotal = Math.round(total * sr);
-  let aPos = 0;
-  async function addAudioUntil(sec){
-    while(aPos < audioTotal && aPos < sec * sr){
+  /* Musique : encodée en entier d'abord (en boucle, avec les fondus), puis libérée.
+     Décodée, une chanson de 4 minutes pèse environ 90 Mo ; encodée, 4 Mo. */
+  async function addMusic(){
+    const buf = music.buffer; music.buffer = null;
+    const sr = buf.sampleRate, len = buf.length;
+    const c0 = buf.getChannelData(0), c1 = buf.getChannelData(buf.numberOfChannels > 1 ? 1 : 0);
+    const audioTotal = Math.round(total * sr);
+    for(let aPos = 0; aPos < audioTotal;){
       const n = Math.min(sr, audioTotal - aPos), data = new Float32Array(n * 2);
       for(let j = 0; j < n; j++){
         const p = aPos + j, t = p / sr;
         const v = Math.min(1, t / 0.4, (total - t) / CONFIG.musicFadeOut), q = p % len;
-        data[j] = chans[0][q] * v; data[n + j] = chans[1][q] * v;
+        data[j] = c0[q] * v; data[n + j] = c1[q] * v;
       }
       const sample = new L.AudioSample({ data, format: 'f32-planar', numberOfChannels: 2, sampleRate: sr, timestamp: aPos / sr });
       aPos += n;
       try{ await guard(asrc.add(sample)); } finally { sample.close(); }
+      lastStep = Date.now();
+      if(document.hidden){ await guard(whenVisible()); lastStep = Date.now(); }
     }
+    asrc.close();
   }
 
   try{
+    stage('musique');
+    await TempFilm.clear();
     await guard(output.start());
+    await addMusic();
+    let lastStage = 0;
     let cur = 0, drawn = '', lastPaint = 0;
     await guard(openSlot(0));
     for(let k = 0; k < frameCount; k++){
@@ -1131,16 +1211,17 @@ async function renderFilmOffline(L, timeline, canvas, audioBuffer, onProgress, c
         shade(dark);
         drawn = key;
       }
-      if(k % fps === 0) await addAudioUntil(t + 1.5);
+      if(Date.now() - lastStage > 2000){ lastStage = Date.now(); stage('images ' + Math.floor(t / total * 100) + ' %'); }
       await guard(vsrc.add(t, 1 / fps));
       lastStep = Date.now();
       if(lastStep - lastPaint > 120){ onProgress(t, total); await new Promise(r => setTimeout(r, 0)); lastPaint = Date.now(); }
     }
-    await addAudioUntil(total + 1);
+    Array.from(slots.keys()).forEach(closeSlot);
+    stage('assemblage');
     await guard(output.finalize());
     if(encoded < frameCount) throw new Error('images manquantes : ' + encoded + ' sur ' + frameCount);
     onProgress(total, total);
-    return { blob: new Blob([output.target.buffer], { type: 'video/mp4' }), mime: 'video/mp4', ext: 'mp4' };
+    return { blob: await sink.finish(), mime: 'video/mp4', ext: 'mp4' };
   }catch(err){
     try{ output.cancel().catch(() => {}); }catch(_){}
     if(!err.code || typeof err.code !== 'string') err = Object.assign(new Error(err.message || String(err)), { code: wasHidden ? 'interrupted' : 'encoder' });
@@ -1154,11 +1235,11 @@ async function renderFilmOffline(L, timeline, canvas, audioBuffer, onProgress, c
 }
 
 /* Choix de la méthode. Sur iPhone, l'enregistrement en direct fige l'image : on ne l'utilise jamais. */
-async function makeFilm(timeline, canvas, audioBuffer, onProgress, control){
+async function makeFilm(timeline, canvas, music, onProgress, control){
   const enc = await prepareEncoders();
-  if(enc.ok) return renderFilmOffline(enc.L, timeline, canvas, audioBuffer, onProgress, control);
+  if(enc.ok) return renderFilmOffline(enc.L, timeline, canvas, music, onProgress, control);
   if(isIOS) throw new Error("cet iPhone doit être mis à jour : iOS 16.4 ou plus récent");
-  return renderFilm(timeline, canvas, audioBuffer, onProgress, control);
+  return renderFilm(timeline, canvas, music.buffer, onProgress, control);
 }
 
 /* =====================================================================
@@ -1463,14 +1544,14 @@ async function startFilm(opts){
   const backTo = opts.test ? 'admin' : 'create';
   setProgress(0, filmDuration(opts.items, opts.photoSec));
   show('rec');
-  let audioBuffer = null;
+  const music = { buffer: null };
   try{
-    if(opts.testBuffer) audioBuffer = opts.testBuffer;
+    if(opts.testBuffer){ music.buffer = opts.testBuffer; opts.testBuffer = null; }
     else{
       busy('Préparation de la musique…');
       const data = await DB.getSongData(opts.songId);
       if(!data) throw new Error('musique introuvable');
-      audioBuffer = await decodeAudio(getAC(), data);
+      music.buffer = await decodeAudio(getAC(), data);
     }
   }catch(e){
     console.warn(e);
@@ -1481,10 +1562,11 @@ async function startFilm(opts){
   }
   busy(false);
   try{
-    const res = await makeFilm(buildTimeline(opts.items, opts.photoSec), $('#stage'), audioBuffer, setProgress, filmControl);
+    const res = await makeFilm(buildTimeline(opts.items, opts.photoSec), $('#stage'), music, setProgress, filmControl);
     showResult(res);
   }catch(err){
     const code = err && err.code;
+    stage(null); TempFilm.clear();
     show(backTo);
     if(code === 'cancelled'){ /* rien */ }
     else if(code === 'interrupted'){
@@ -1513,6 +1595,7 @@ function releaseResult(){
 }
 function showResult(res){
   releaseResult();
+  stage('affichage du film');
   const name = 'Film-' + dateStamp() + '.' + res.ext;
   state.result = { blob: res.blob, url: URL.createObjectURL(res.blob), file: new File([res.blob], name, { type: res.mime }), name, saved: false };
   const first = state.film && state.film.items[0];
@@ -1525,6 +1608,7 @@ function showResult(res){
 function markSaved(text){
   if(!state.result) return;
   state.result.saved = true;
+  TempFilm.get('meta').then(m => m && TempFilm.put('meta', Object.assign(m, { saved: true }))).catch(() => {});
   $('#saveBlock').hidden = true;
   const ok = $('#savedBlock');
   ok.textContent = text;
@@ -1536,6 +1620,7 @@ $('#btnSave').addEventListener('click', async () => {
   try{ canFiles = !!(navigator.canShare && navigator.canShare({ files: [r.file] })); }catch(e){}
   if(navigator.share && canFiles){
     try{
+      stage('enregistrement dans Photos');
       await navigator.share({ files: [r.file] });
       markSaved("✅ C'est fait ! Vous retrouverez votre film dans l'application Photos.");
     }catch(e){
@@ -1558,6 +1643,7 @@ $('#btnDone').addEventListener('click', async () => {
     if(!end) return;
   }
   releaseResult();
+  stage(null); TempFilm.clear();
   const f = state.film;
   state.film = null;
   if(f && f.test){ f.items.forEach(releaseItem); show('admin'); }
@@ -1713,7 +1799,8 @@ function renderDiag(){
     ['Stockage', DB.failed ? 'INDISPONIBLE' : 'ok']
   ];
   const codecRow = ['Encodeur du film', '…'];
-  rows.unshift(["Version de l'appli", CONFIG.version], codecRow);
+  const ls = store.get('lastStop', null);
+  rows.unshift(["Version de l'appli", CONFIG.version], codecRow, ['Dernier arrêt imprévu', ls ? ls.name + ' (' + new Date(ls.at).toLocaleString('fr-BE') + ')' : 'aucun']);
   prepareEncoders().then(r => r.ok ? 'oui (son\u00a0: ' + r.audio + ')' : 'NON, iOS trop ancien', e => 'NON, ' + e.message)
     .then(t => { const b = $('#diagCodec'); if(b) b.textContent = t; });
   const box = $('#diag'); box.innerHTML = '';
@@ -1774,6 +1861,19 @@ if('serviceWorker' in navigator && location.protocol === 'https:'){
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 show('home');
+/* L'appli s'est rechargée pendant ou après un film : on note l'étape et on propose de retrouver le film */
+(async () => {
+  const st = store.get('filmStage', null);
+  if(st){ store.set('lastStop', st); stage(null); }
+  let m = null;
+  try{ m = await TempFilm.get('meta'); }catch(e){ return; }
+  if(!m || m.saved){ if(!state.film) TempFilm.clear(); return; }
+  const ok = await modal({ title: 'Votre dernier film est encore là', text: "Il n'a pas été enregistré dans vos photos.\nVoulez-vous le retrouver\u00a0?",
+    buttons: [{ label: 'Oui, voir mon film', kind: 'green', value: true }, { label: 'Non, le supprimer', kind: 'red-outline', value: false }] });
+  if(!ok){ TempFilm.clear(); return; }
+  try{ showResult({ blob: await TempFilm.assemble(m.count), mime: 'video/mp4', ext: 'mp4' }); }
+  catch(e){ console.warn(e); TempFilm.clear(); await modal({ title: 'Oups', text: "Le film n'a pas pu être retrouvé. Il faut le refaire." }); }
+})();
 setTimeout(() => Drive.sync(), 1500);
 document.addEventListener('visibilitychange', () => {
   if(document.hidden) return;

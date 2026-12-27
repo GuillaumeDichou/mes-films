@@ -1,4 +1,4 @@
-# Mes Films (version 0.2.2)
+# Mes Films (version 0.2.3)
 
 Appli web pour iPhone qui transforme des photos (et des vidéos) en petit film avec une musique, puis l'enregistre dans l'application Photos.
 Tout se passe sur le téléphone. Aucune photo ni musique n'est envoyée sur Internet.
@@ -6,7 +6,7 @@ Tout se passe sur le téléphone. Aucune photo ni musique n'est envoyée sur Int
 ## 1. Mettre l'appli en ligne (GitHub Pages, gratuit)
 
 1. Crée un dépôt **public** sur GitHub (par exemple `mes-films`).
-2. Dépose-y tout le contenu de ce dossier : `index.html`, `encodeur.js`, `sw.js`, `manifest.webmanifest` et le dossier `icons/`.
+2. Dépose-y tout le contenu de ce dossier : `index.html`, `encodeur-2.js`, `sw.js`, `manifest.webmanifest` et le dossier `icons/`.
 3. Va dans **Settings → Pages → Build and deployment**, choisis **Deploy from a branch**, puis `main` et `/ (root)`.
 4. Au bout d'une minute, l'appli est en ligne à l'adresse `https://TON-PSEUDO.github.io/mes-films/`.
 
